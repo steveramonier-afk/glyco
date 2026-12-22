@@ -60,3 +60,5 @@ dialog{border:0;width:100%;max-width:560px;margin:auto auto 0;border-radius:32px
 .grand{min-height:56px;border-radius:28px;font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px}.grand svg{width:24px;height:24px}.heures{display:grid;grid-template-columns:auto 1fr 1fr;gap:10px;align-items:center}.heures small{color:var(--doux)}.heures input{padding:8px 10px}
 .estim .fort{background:var(--clair);color:#1b1a1c}
 .proches{color:var(--doux);font-size:15px;padding:4px 6px}.proches summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.action .ligne{border:0;padding:4px 0}.action .ligne+.ligne{border-top:1px solid #464a54;padding-top:12px}.deux{display:grid;grid-template-columns:2fr 1fr;gap:10px}.deux button{min-height:48px;border-radius:24px}.fini{background:none;border:1px solid #3a3d46;padding:12px 18px}.etat{display:flex;gap:8px;align-items:center}.etat svg,.ouvre svg{width:18px;height:18px}.ouvre{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;border-radius:26px;padding:0 20px;background:var(--clair);color:#1b1a1c;font-weight:600}
+.action .ligne time{width:58px;flex:none}
