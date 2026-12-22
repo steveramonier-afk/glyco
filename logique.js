@@ -110,6 +110,6 @@ function bolus(e){const{ord:o,gly:g,now}=e,al=[],non=(titre,texte,urgent)=>({dos
 const SUCRES={15:['3 morceaux de sucre','15 cl de jus de fruits ou de soda non light','1 cuillère à soupe de miel ou de confiture'],20:['4 morceaux de sucre','20 cl de jus de fruits ou de soda non light','1 cuillère à soupe et demie de miel ou de confiture']};
 function resucrage({v,pente=0,ev,now}){const av=(t,m)=>ev.filter(x=>x.type===t&&now-Date.parse(x.ts)<m*MIN&&Date.parse(x.ts)<=now+2*MIN),pris=av('sucre',60),act=av('rapide',180).reduce((s,x)=>s+ +x.unites,0),raisons=[];
   if(v<54)raisons.push('tu es sous 54');if(pente<=-2)raisons.push('tu chutes vite');else if(act&&pente<=-1)raisons.push('tu descends avec de la rapide encore active');
-  const g=raisons.length?20:15;return{g,raisons,act,tours:pris.length,alerte:pris.length>=2&&v<70,eq:SUCRES[g]}}
+  const g=raisons.length?20:15;return{g,raisons,act,tours:pris.map(x=>Date.parse(x.ts)).sort((a,b)=>a-b).reduce((o,t)=>t-o.t>=12*MIN?{t,n:o.n+1}:o,{t:-1e15,n:0}).n,total:pris.reduce((s,x)=>s+(+x.glucides||0),0),eq:SUCRES[g]}}
 g.L={debutCapteur,chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
 })(typeof window==='undefined'?globalThis:window);
