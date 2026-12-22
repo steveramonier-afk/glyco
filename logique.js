@@ -14,10 +14,11 @@ function projeter(pts,now=Date.now()){ // pts triés {t,v}
   r.brut=Math.round(der.v+pente*20); // prudent, pour l'alerte de baisse
   return r;}
 // Capteur muet pendant une descente : suite probable, calee sur 1 342 vraies chutes (minutes de pente a prolonger, marge).
-const SUITE=[[0,0,0],[15,11.5,20],[30,20,46],[45,25.5,66],[60,28.5,80]];
+// Au-dessus de 220, les chutes durent plus longtemps ; en dessous, on garde une suite volontairement prudente.
+const SUITE_B=[[0,0,0],[15,11.5,20],[30,20,46],[45,25.5,66],[60,28.5,80]],SUITE_H=[[0,0,0],[15,13.5,22],[30,24,46],[45,31.5,69],[60,36,85]];
 function chute(pts,now=Date.now(),doigt=0){const p=projeter(pts,now),der=pts[pts.length-1];if(!der)return null;const age=(now-der.t)/MIN;if(age<6||age>60||doigt>der.t)return null;
   const ref=pts.filter(q=>der.t-q.t>=10*MIN&&der.t-q.t<=25*MIN).pop(),pente=ref?(der.v-ref.v)/((der.t-ref.t)/MIN):0;if(pente>-1)return null;
-  const a=m=>{const i=Math.max(1,SUITE.findIndex(x=>x[0]>=m)),[m0,f0,e0]=SUITE[i-1],[m1,f1,e1]=SUITE[i],k=(m-m0)/(m1-m0),c=der.v+pente*(f0+k*(f1-f0)),e=e0+k*(e1-e0),b=x=>Math.min(500,Math.max(40,x));return{t:der.t+m*MIN,v:Math.round(b(c)),bas:Math.round(b(c-e)/5)*5,haut:Math.round(b(c+e)/5)*5}};
+  const SUITE=der.v>220?SUITE_H:SUITE_B,a=m=>{const i=Math.max(1,SUITE.findIndex(x=>x[0]>=m)),[m0,f0,e0]=SUITE[i-1],[m1,f1,e1]=SUITE[i],k=(m-m0)/(m1-m0),c=der.v+pente*(f0+k*(f1-f0)),e=e0+k*(e1-e0),b=x=>Math.min(500,Math.max(40,x));return{t:der.t+m*MIN,v:Math.round(b(c)),bas:Math.round(b(c-e)/5)*5,haut:Math.round(b(c+e)/5)*5}};
   const l=[];for(let m=0;m<age;m+=3)l.push(a(m));l.push(a(age));return{...l[l.length-1],age,der,ligne:l}}
 const zone=v=>v<70?'bas':v<=180?'ok':v<=250?'haut':'fort';
 function situation(p,reg){const sb=reg?.seuil_bas??80,sh=reg?.seuil_haut??250; // phrase affichée en titre, mêmes seuils que les notifications
