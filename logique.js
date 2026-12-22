@@ -23,7 +23,7 @@ function situation(p,reg){const sb=reg?.seuil_bas??80,sh=reg?.seuil_haut??250; /
   if(d<0&&(v<sb||brut<sb))return{e:'haut',titre:'Tu approches de l\'hypo',texte:'Garde du sucre à portée.'};
   const e=zone(v);
   if(d>=1&&brut>=sh&&v<sh)return{e:'fort',titre:'Tu montes vite',texte:`Tu risques de passer au-dessus de ${sh}.`};
-  if(v>=300)return{e:'fort',titre:d<=-1?'Haut, mais ça descend':'Très haut',texte:'Vérifie tes cétones si ça dure.'};
+  if(v>=300)return{e:'fort',titre:d<=-1?'Haut, mais ça descend':'Très haut',texte:''};
   if(v>180)return{e,titre:d>=1?'Haut, et ça monte':d<=-1?'Haut, mais ça descend':'Au-dessus de ta cible',texte:''};
   return{e,titre:d>=1?'Dans la cible, ça monte':d<=-1?'Dans la cible, ça descend':'Tu es stable',texte:''}}
 function lisser(pts){const m=new Map();for(const p of pts){const k=Math.floor(p.t/(15*MIN));const o=m.get(k)||{s:0,n:0};o.s+=p.v;o.n++;m.set(k,o)}
@@ -85,9 +85,9 @@ function bolus(e){const{ord:o,gly:g,now}=e,al=[],non=(titre,texte,urgent)=>({dos
   const sport=e.ev.filter(x=>x.type==='sport'&&now-Date.parse(x.ts)<12*60*MIN&&Date.parse(x.ts)<=now+5*MIN);if(sport.length)al.push('Sport dans les 12 dernières heures : risque de baisse, même la nuit. Ton ordonnance ne prévoit pas d\'ajustement.');
   const sucre=e.ev.some(x=>x.type==='sucre'&&now-Date.parse(x.ts)<60*MIN&&Date.parse(x.ts)<=now+5*MIN);if(sucre)al.push('Resucrage il y a moins d\'une heure : ta glycémie peut encore bouger.');
   const oublie=e.mode==='repas'&&e.ev.filter(x=>x.type==='repas'&&!x.sans_insuline).map(x=>(now-Date.parse(x.ts))/MIN).filter(m=>m>30&&m<180).sort((a,b)=>a-b)[0];if(oublie&&!rap.length)al.push(`Un repas est noté il y a ${dureeTxt(oublie)} sans insuline. Cette dose est prévue avant de manger, pas en rattrapage.`);
-  const cor=correction(g.v,o),L1=[];if(g.v>=250)al.push('Au-dessus de 250 : si c\'est inexpliqué, si ça dure, ou en cas de nausées ou de fatigue, vérifie tes cétones.');
+  const cor=correction(g.v,o),L1=[];
   const h=new Date(now).getHours(),nuit=h>=21||h<5;
-  const finir=(dose,lignes)=>{if(nuit&&dose>0)al.push('Il est tard : recontrôle avant de dormir. Tes hypos arrivent surtout la nuit.');return{dose,lignes,alertes:al,titre:null}};
+  const finir=(dose,lignes)=>{if(nuit&&dose>0)al.push('Il est tard : recontrôle avant de dormir. ');return{dose,lignes,alertes:al,titre:null}};
   if(e.mode==='correction'){
     if(rap.length)return non('Trop tôt pour corriger',`${txtRap}. Ton ordonnance prévoit une correction seule 3 h après le repas.`);
     const der=e.ev.filter(x=>x.type==='repas'&&Date.parse(x.ts)<=now+5*MIN).map(x=>(now-Date.parse(x.ts))/MIN).sort((a,b)=>a-b)[0];if(der!=null&&der<180)return non('Trop tôt pour corriger',`Tu as mangé il y a ${dureeTxt(Math.max(0,der))}. Ton ordonnance prévoit une correction seule 3 h après le repas.`);
