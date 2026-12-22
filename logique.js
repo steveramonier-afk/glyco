@@ -20,6 +20,8 @@ function chute(pts,now=Date.now(),doigt=0){const p=projeter(pts,now),der=pts[pts
   const ref=pts.filter(q=>der.t-q.t>=10*MIN&&der.t-q.t<=25*MIN).pop(),pente=ref?(der.v-ref.v)/((der.t-ref.t)/MIN):0;if(pente>-1)return null;
   const SUITE=der.v>220?SUITE_H:SUITE_B,a=m=>{const i=Math.max(1,SUITE.findIndex(x=>x[0]>=m)),[m0,f0,e0]=SUITE[i-1],[m1,f1,e1]=SUITE[i],k=(m-m0)/(m1-m0),c=der.v+pente*(f0+k*(f1-f0)),e=e0+k*(e1-e0),b=x=>Math.min(500,Math.max(40,x));return{t:der.t+m*MIN,v:Math.round(b(c)),bas:Math.round(b(c-e)/5)*5,haut:Math.round(b(c+e)/5)*5}};
   const l=[];for(let m=0;m<age;m+=3)l.push(a(m));l.push(a(age));return{...l[l.length-1],age,der,ligne:l}}
+// Heure de debut du capteur en cours, d'apres le dernier grand trou de mesures (55 min ou plus).
+function debutCapteur(pts){let i=pts.length-1;if(i<0)return null;while(i>0&&pts[i].t-pts[i-1].t<55*MIN)i--;return pts[i].t}
 const zone=v=>v<70?'bas':v<=180?'ok':v<=250?'haut':'fort';
 function situation(p,reg){const sb=reg?.seuil_bas??80,sh=reg?.seuil_haut??250; // phrase affichée en titre, mêmes seuils que les notifications
   if(!p||p.vieux)return{e:'',titre:p?'Mesure trop ancienne':'Pas de capteur actif',texte:'Contrôle au doigt en attendant. Sans mesure récente, pas de projection ni d\'alerte.'};
@@ -92,14 +94,14 @@ function bolus(e){const{ord:o,gly:g,now}=e,al=[],non=(titre,texte,urgent)=>({dos
   const sport=e.ev.filter(x=>x.type==='sport'&&now-Date.parse(x.ts)<12*60*MIN&&Date.parse(x.ts)<=now+5*MIN);if(sport.length)al.push('Sport dans les 12 dernières heures : risque de baisse, même la nuit. Ton ordonnance ne prévoit pas d\'ajustement.');
   const sucre=e.ev.some(x=>x.type==='sucre'&&now-Date.parse(x.ts)<60*MIN&&Date.parse(x.ts)<=now+5*MIN);if(sucre)al.push('Resucrage il y a moins d\'une heure : ta glycémie peut encore bouger.');
   const oublie=e.mode==='repas'&&e.ev.filter(x=>x.type==='repas'&&!x.sans_insuline).map(x=>(now-Date.parse(x.ts))/MIN).filter(m=>m>30&&m<180).sort((a,b)=>a-b)[0];if(oublie&&!rap.length)al.push(`Un repas est noté il y a ${dureeTxt(oublie)} sans insuline. Cette dose est prévue avant de manger, pas en rattrapage.`);
-  const cor=correction(g.v,o),L1=[];
+  const cor0=correction(g.v,o),neuf=g.neuf&&cor0>0,cor=neuf?0:cor0,L1=[];if(neuf)al.push(`Capteur posé depuis moins de 12 h : la correction de ${cor0} UI n'est pas ajoutée, car il peut se tromper nettement. Un contrôle au doigt la débloque.`);
   const h=new Date(now).getHours(),nuit=h>=21||h<5;
   const finir=(dose,lignes)=>{if(nuit&&dose>0)al.push('Il est tard : recontrôle avant de dormir. ');return{dose,lignes,alertes:al,titre:null}};
   if(e.mode==='correction'){
     if(rap.length)return non('Trop tôt pour corriger',`${txtRap}. Ton ordonnance prévoit une correction seule 3 h après le repas.`);
     const der=e.ev.filter(x=>x.type==='repas'&&Date.parse(x.ts)<=now+5*MIN).map(x=>(now-Date.parse(x.ts))/MIN).sort((a,b)=>a-b)[0];if(der!=null&&der<180)return non('Trop tôt pour corriger',`Tu as mangé il y a ${dureeTxt(Math.max(0,der))}. Ton ordonnance prévoit une correction seule 3 h après le repas.`);
     if(e.cetones){al.unshift('Bois beaucoup, contrôle glycémie et cétones toutes les 3 h. Pas d\'amélioration, vomissements ou moindre doute : urgences ou 15.');if(!cor)return non('Appelle un médecin','Des cétones au-dessus de 1 avec une glycémie sous 150 ne sont pas prévues par ton ordonnance. Appelle ton équipe ou le 15.',1);return finir(cor+o.cetones,[[`Correction à ${g.v}`,cor],['Cétones au-dessus de 1',o.cetones]])}
-    return cor?finir(cor,[[`Correction à ${g.v}`,cor]]):non('Pas de correction',`Tu es à ${g.v}. Ton ordonnance corrige à partir de ${o.paliers[0][0]}.`)}
+    if(neuf)return non('Capteur trop récent pour corriger',`Il affiche ${g.v}, mais il est posé depuis moins de 12 h et peut se tromper nettement. Note une glycémie au doigt pour calculer la correction.`);return cor?finir(cor,[[`Correction à ${g.v}`,cor]]):non('Pas de correction',`Tu es à ${g.v}. Ton ordonnance corrige à partir de ${o.paliers[0][0]}.`)}
   if(e.taille!=='habituel'){const c=!rap.length&&cor;return{...non(e.taille==='sans'?'Dose fixe à ne pas faire telle quelle':'Dose fixe trop forte pour ce repas ?',`Tes ${o[e.moment]} UI du ${e.moment} sont prévues pour un repas habituel. ${e.taille==='sans'?'Sans glucides, elles pourraient provoquer une grosse hypo.':'Pour un repas léger, ton ordonnance ne donne pas de dose : demande à ton diabétologue comment l\'adapter.'}${c?` À ${g.v}, la correction seule serait de ${c} UI.`:''}`)}}
   const base=o[e.moment];if(act>=base/2)return non('Déjà injecté ?',`${txtRap}. Refaire la dose du repas s'y ajouterait. Vérifie ton journal.`);
   L1.push([`Repas du ${e.moment}`,base]);if(rap.length){al.unshift(`${txtRap} : elle agit encore.`);if(cor)al.unshift(`Correction de ${cor} UI non ajoutée, car ta dernière rapide date de moins de 3 h.`)}else if(cor)L1.push([`Correction à ${g.v}`,cor]);
@@ -109,5 +111,5 @@ const SUCRES={15:['3 morceaux de sucre','15 cl de jus de fruits ou de soda non l
 function resucrage({v,pente=0,ev,now}){const av=(t,m)=>ev.filter(x=>x.type===t&&now-Date.parse(x.ts)<m*MIN&&Date.parse(x.ts)<=now+2*MIN),pris=av('sucre',60),act=av('rapide',180).reduce((s,x)=>s+ +x.unites,0),raisons=[];
   if(v<54)raisons.push('tu es sous 54');if(pente<=-2)raisons.push('tu chutes vite');else if(act&&pente<=-1)raisons.push('tu descends avec de la rapide encore active');
   const g=raisons.length?20:15;return{g,raisons,act,tours:pris.length,alerte:pris.length>=2&&v<70,eq:SUCRES[g]}}
-g.L={chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
+g.L={debutCapteur,chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
 })(typeof window==='undefined'?globalThis:window);
