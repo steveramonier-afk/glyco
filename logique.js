@@ -8,7 +8,7 @@ function projeter(pts,now=Date.now()){ // pts triés {t,v}
   const ref=pts.filter(p=>der.t-p.t>=10*MIN&&der.t-p.t<=25*MIN).pop();
   if(r.vieux||!ref)return r;
   const pente=(der.v-ref.v)/((der.t-ref.t)/MIN);
-  const c=der.v+pente*10; // pente amortie : la plus juste sur l'historique de Steve
+  const c=der.v+pente*10; // pente amortie : la plus juste en rejouant l'historique
   r.pente=pente;r.centre=Math.min(500,Math.max(40,Math.round(c)));r.bas=Math.max(40,Math.round((c-20)/5)*5);r.haut=Math.min(500,Math.max(r.bas+20,Math.round((c+20)/5)*5));
   r.fleche=pente<=-2?'↓':pente<=-1?'↘':pente<1?'→':pente<2?'↗':'↑';
   r.brut=Math.round(der.v+pente*20); // prudent, pour l'alerte de baisse
