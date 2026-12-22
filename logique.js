@@ -1,0 +1,101 @@
+// Calculs purs, testables hors navigateur.
+(function(g){
+const MIN=60000;
+const FLECHES={1:'↓',2:'↘',3:'→',4:'↗',5:'↑'};
+function projeter(pts,now=Date.now()){ // pts triés {t,v}
+  const der=pts[pts.length-1];if(!der)return null;
+  const age=(now-der.t)/MIN,r={v:der.v,t:der.t,age,vieux:age>=15};
+  const ref=pts.filter(p=>der.t-p.t>=10*MIN&&der.t-p.t<=25*MIN).pop();
+  if(r.vieux||!ref)return r;
+  const pente=(der.v-ref.v)/((der.t-ref.t)/MIN);
+  const c=der.v+pente*10; // pente amortie : la plus juste sur l'historique de Steve
+  r.pente=pente;r.centre=Math.min(500,Math.max(40,Math.round(c)));r.bas=Math.max(40,Math.round((c-20)/5)*5);r.haut=Math.min(500,Math.max(r.bas+20,Math.round((c+20)/5)*5));
+  r.fleche=pente<=-2?'↓':pente<=-1?'↘':pente<1?'→':pente<2?'↗':'↑';
+  r.brut=Math.round(der.v+pente*20); // prudent, pour l'alerte de baisse
+  return r;}
+const zone=v=>v<70?'bas':v<=180?'ok':v<=250?'haut':'fort';
+function situation(p,reg){const sb=reg?.seuil_bas??80,sh=reg?.seuil_haut??250; // phrase affichée en titre, mêmes seuils que les notifications
+  if(!p||p.vieux)return{e:'',titre:p?'Mesure trop ancienne':'Pas de capteur actif',texte:'Contrôle au doigt en attendant. Sans mesure récente, pas de projection ni d\'alerte.'};
+  const{v,pente:d=0,brut=v}=p;
+  if(v<54)return{e:'bas',urgent:1,titre:'Hypo sévère',texte:'Prends du sucre maintenant et préviens quelqu\'un.'};
+  if(v<70)return{e:'bas',urgent:1,titre:'Tu es en hypo',texte:'Prends du sucre maintenant, puis recontrôle dans 15 minutes.'};
+  if(d<0&&brut<70)return{e:'bas',urgent:1,titre:'Hypo possible',texte:'Ça descend. Contrôle et garde du sucre à portée.'};
+  if(d<0&&(v<sb||brut<sb))return{e:'haut',titre:'Tu approches de l\'hypo',texte:'Garde du sucre à portée.'};
+  const e=zone(v);
+  if(d>=1&&brut>=sh&&v<sh)return{e:'fort',titre:'Tu montes vite',texte:`Tu risques de passer au-dessus de ${sh}.`};
+  if(v>=300)return{e:'fort',titre:d<=-1?'Haut, mais ça descend':'Très haut',texte:'Vérifie tes cétones si ça dure.'};
+  if(v>180)return{e,titre:d>=1?'Haut, et ça monte':d<=-1?'Haut, mais ça descend':'Au-dessus de ta cible',texte:''};
+  return{e,titre:d>=1?'Dans la cible, ça monte':d<=-1?'Dans la cible, ça descend':'Tu es stable',texte:''}}
+function lisser(pts){const m=new Map();for(const p of pts){const k=Math.floor(p.t/(15*MIN));const o=m.get(k)||{s:0,n:0};o.s+=p.v;o.n++;m.set(k,o)}
+  return[...m].sort((a,b)=>a[0]-b[0]).map(([k,o])=>({t:k*15*MIN,v:o.s/o.n}))}
+function stats(pts){if(!pts.length)return null;const n=pts.length,p=f=>Math.round(100*pts.filter(f).length/n);
+  return{n,moy:Math.round(pts.reduce((s,x)=>s+x.v,0)/n),cible:p(x=>x.v>=70&&x.v<=180),haut:p(x=>x.v>180),bas:Math.round(1000*pts.filter(x=>x.v<70).length/n)/10}}
+function mediane(a){if(!a.length)return null;a=[...a].sort((x,y)=>x-y);const i=a.length>>1;return a.length%2?a[i]:(a[i-1]+a[i])/2}
+function parHeure(pts){const h=Array.from({length:24},()=>[]);for(const p of pts)h[new Date(p.t).getHours()].push(p.v);return h.map(mediane)}
+function reponses(repas,pts){const g=new Map();
+  for(const r of repas){const t=Date.parse(r.ts),nom=(r.libelle||'').trim();if(!nom)continue;
+    const pres=(x,tol)=>pts.filter(p=>Math.abs(p.t-x)<=tol*MIN).sort((a,b)=>Math.abs(a.t-x)-Math.abs(b.t-x))[0];
+    const dep=pres(t,20),fin=pres(t+180*MIN,20),w=pts.filter(p=>p.t>=t&&p.t<=t+180*MIN);if(!dep||!fin||w.length<8)continue;
+    const pic=w.reduce((a,b)=>b.v>a.v?b:a);const k=nom.toLowerCase(),o=g.get(k)||{nom,l:[]};
+    o.l.push({hausse:pic.v-dep.v,delai:(pic.t-t)/MIN,fin:fin.v,bas:w.some(p=>p.v<70)});g.set(k,o)}
+  return[...g.values()].map(o=>({nom:o.nom,n:o.l.length,hausse:Math.round(mediane(o.l.map(x=>x.hausse))),delai:Math.round(mediane(o.l.map(x=>x.delai))),fin:Math.round(mediane(o.l.map(x=>x.fin))),bas:o.l.filter(x=>x.bas).length})).sort((a,b)=>b.n-a.n)}
+const MOTS={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16,vingt:20,trente:30};
+const LENTE='lente|lantus|toujeo|tresiba|levemir|abasaglar',SPORT='sport|muscu(?:lation)?|course|courir|couru|footing|v[ée]lo|marche|marché|natation|nage|foot|rando(?:nnée)?|ski|padel|tennis|salle';
+function comprendre(texte,favoris=[],now=Date.now()){
+  let s=' '+texte.trim().replace(/[’]/g,"'")+' ',ts=now,m;const out=[];
+  s=s.replace(new RegExp(`(^|[\\s,])(${Object.keys(MOTS).join('|')})(?=\\s+(?:unit|ui\\b|u\\b|min|heure|g\\b|gramme))`,'gi'),(_,a,b)=>a+MOTS[b.toLowerCase()]);
+  if(m=s.match(/il y a (?:(\d+)\s*h(?:eures?)?\s*)?(?:(\d+)\s*(?:min(?:utes?)?)?)?(?=[\s,.])/i)){if(m[1]||m[2]){ts=now-((+m[1]||0)*60+(+m[2]||0))*MIN;s=s.replace(m[0],' ')}}
+  else if(m=s.match(/(?:à|a|vers)\s+(\d{1,2})\s*(?:h|:|heures?)\s*(\d{2})?(?=[\s,.])/i)){if(+m[1]<24&&(+m[2]||0)<60){const d=new Date(now);d.setHours(+m[1],+m[2]||0,0,0);if(d.getTime()>now+5*MIN)d.setDate(d.getDate()-1);ts=d.getTime();s=s.replace(m[0],' ')}}
+  s=s.replace(new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(?:unit[ée]s?|ui|u)(?![a-zà-ÿ])(\\s*(?:d'|de |en |d'insuline )?\\s*(?:insuline\\s*)?(?:(${LENTE})|rapide|novorapid|humalog|fiasp|apidra|lyumjev)?)?`,'gi'),(x,n,_,l)=>{out.push({type:l?'lente':'rapide',unites:+n.replace(',','.')});return' '});
+  let gl=null;s=s.replace(/(\d+(?:[.,]\d+)?)\s*g(?:rammes?)?\s*(?:de\s+)?glucides?/i,(x,n)=>{gl=+n.replace(',','.');return' '});
+  if(m=s.match(new RegExp(`(?:^|[^a-zà-ÿ])(${SPORT})(?![a-zà-ÿ])`,'i'))){let d=null;s=s.replace(/(?:(\d+)\s*h(?:eures?)?\s*(\d{2})?|(\d+)\s*min(?:utes?)?)(?=[\s,.])/i,(x,h,mm,mi)=>{d=h?+h*60+(+mm||0):+mi;return' '});
+    out.push({type:'sport',libelle:m[1][0].toUpperCase()+m[1].slice(1).toLowerCase(),duree_min:d});s=s.replace(new RegExp(`(?:de |du |la |le )?${m[1]}`,'i'),' ')}
+  const sucre=/resucr|dextro|morceaux? de sucre|(?:^|\s)jus\s/i.test(s);
+  const V="j'ai|je me suis|je viens d[e']?|mangé|pris|fait|injecté|piqué|bu|insuline|rapide|resucr\\S*",P="avec|et|puis|plus|de|pour|du|des|de la|une?|le|la|les|d'";
+  s=s.replace(/[\s,.;+]+/g,' ');
+  for(let i=0;i<6;i++){s=s.replace(new RegExp(`^\\s*(?:${V}|${P})(?=\\s|$)`,'i'),' ').replace(new RegExp(`(?:\\s)(?:${V}|${P})\\s*$`,'i'),' ').replace(/\s+/g,' ')}
+  s=s.replace(/ et (?:pris|injecté|piqué|fait)(?= |$)/gi,' ').replace(/\s+/g,' ').trim();
+  if(sucre){out.push({type:'sucre',libelle:s?s[0].toUpperCase()+s.slice(1):'Resucrage',glucides:gl});gl=null;s=''}
+  if(s||gl!=null){const n=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const f=favoris.find(f=>n(s)===n(f.nom))||null;
+    out.unshift({type:'repas',libelle:f?f.nom:(s?s[0].toUpperCase()+s.slice(1):null),glucides:gl??(f?f.glucides:null)})}
+  return out.map(e=>({...e,ts:new Date(ts).toISOString()}))}
+function lireCSV(txt,jours=90){const l=txt.replace(/^\uFEFF/,'').split(/\r?\n/);const i=l.findIndex(x=>/Horodatage de l'appareil/.test(x));if(i<0)throw new Error("Ce n'est pas un export LibreView en français.");
+  const c=x=>{const o=[];let q=false,b='';for(const ch of x){if(ch==='"')q=!q;else if(ch===','&&!q){o.push(b);b=''}else b+=ch}o.push(b);return o};
+  const h=c(l[i]),it=h.findIndex(x=>/^Horodatage/.test(x)),iy=h.findIndex(x=>/^Type d/.test(x)),iv=h.findIndex(x=>/^Historique de la glyc/.test(x));
+  if(iv<0||iy<0)throw new Error('Colonnes de glycémie introuvables.');if(!/mg\/dL/i.test(h[iv]))throw new Error('Export attendu en mg/dL.');
+  const m=new Map();for(const x of l.slice(i+1)){if(!x)continue;const a=x.includes('"')?c(x):x.split(',');if(a[iy]!=='0')continue;const d=a[it].match(/^(\d\d)-(\d\d)-(\d{4}) (\d\d):(\d\d)/),v=Math.round(+a[iv]);if(!d||!(v>=20&&v<=600))continue;
+    m.set(new Date(+d[3],d[2]-1,+d[1],+d[4],+d[5]).getTime(),v)}
+  if(!m.size)throw new Error('Aucune mesure dans ce fichier.');let max=0;for(const t of m.keys())if(t>max)max=t;const min=max-jours*86400000;
+  return[...m].filter(([t])=>t>=min).sort((a,b)=>a[0]-b[0]).map(([t,v])=>({ts:new Date(t).toISOString(),mgdl:v,source:'import'}))}
+// ---------- Bolus : application stricte de l'ordonnance, aucun apprentissage ----------
+// En cas de doute sur un palier (220 est dans deux lignes), on prend le plus petit.
+function correction(v,o){let c=0;o.paliers.forEach(([seuil,u],i)=>{if(i===0?v>=seuil:v>seuil)c=u});return c}
+function finOrdonnance(o){const d=new Date(o.date+'T12:00:00');d.setMonth(d.getMonth()+o.mois);return d.getTime()}
+const momentDe=t=>{const h=new Date(t).getHours();return h>=4&&h<11?'matin':h>=11&&h<17?'midi':'soir'};
+const dureeTxt=m=>m<60?`${Math.round(m)} min`:`${Math.floor(m/60)} h ${String(Math.round(m%60)).padStart(2,'0')}`;
+// e : {mode:'repas'|'correction', moment, taille:'habituel'|'leger'|'sans', cetones, gly:{v,t,brut}, ev, ord, now}
+function bolus(e){const{ord:o,gly:g,now}=e,al=[],non=(titre,texte,urgent)=>({dose:null,titre,texte,urgent:!!urgent,alertes:al});
+  if(!o)return non('Ordonnance absente','Entre les doses de ton ordonnance dans Réglages.');
+  if(now>finOrdonnance(o))return non('Ordonnance à renouveler',`Celle du ${o.date.split('-').reverse().join('/')} a dépassé ${o.mois} mois. Mets les nouvelles doses dans Réglages.`);
+  if(!g||now-g.t>15*MIN||g.t>now+2*MIN)return non('Il me faut ta glycémie','Contrôle au doigt et note le résultat : aucune mesure de moins de 15 minutes.');
+  if(g.v<70)return non('Du sucre d\'abord',`Tu es à ${g.v}. Prends environ 15 g de sucre, recontrôle dans 15 minutes. Pas d'insuline avant d'être remonté.`,1);
+  if(g.brut!=null&&g.brut<70)return non('Tu descends, attends',`Tu es à ${g.v} et tu pourrais passer sous 70 dans 20 minutes. Garde du sucre à portée et contrôle au doigt avant de piquer.`,1);
+  const rap=e.ev.filter(x=>x.type==='rapide').map(x=>({u:+x.unites,m:(now-Date.parse(x.ts))/MIN})).filter(x=>x.m>=-5&&x.m<180).sort((a,b)=>a.m-b.m),act=rap.reduce((s,x)=>s+x.u,0),dernier=rap[0],txtRap=dernier&&`${String(act).replace('.',',')} UI de rapide dans les 3 dernières heures (la dernière il y a ${dureeTxt(Math.max(0,dernier.m))})`;
+  const sport=e.ev.filter(x=>x.type==='sport'&&now-Date.parse(x.ts)<12*60*MIN&&Date.parse(x.ts)<=now+5*MIN);if(sport.length)al.push('Sport dans les 12 dernières heures : risque de baisse, même la nuit. Ton ordonnance ne prévoit pas d\'ajustement.');
+  const sucre=e.ev.some(x=>x.type==='sucre'&&now-Date.parse(x.ts)<60*MIN&&Date.parse(x.ts)<=now+5*MIN);if(sucre)al.push('Resucrage il y a moins d\'une heure : ta glycémie peut encore bouger.');
+  const oublie=e.mode==='repas'&&e.ev.filter(x=>x.type==='repas'&&!x.sans_insuline).map(x=>(now-Date.parse(x.ts))/MIN).filter(m=>m>30&&m<180).sort((a,b)=>a-b)[0];if(oublie&&!rap.length)al.push(`Un repas est noté il y a ${dureeTxt(oublie)} sans insuline. Cette dose est prévue avant de manger, pas en rattrapage.`);
+  const cor=correction(g.v,o),L1=[];if(g.v>=250)al.push('Au-dessus de 250 : si c\'est inexpliqué, si ça dure, ou en cas de nausées ou de fatigue, vérifie tes cétones.');
+  const h=new Date(now).getHours(),nuit=h>=21||h<5;
+  const finir=(dose,lignes)=>{if(nuit&&dose>0)al.push('Il est tard : recontrôle avant de dormir. Tes hypos arrivent surtout la nuit.');return{dose,lignes,alertes:al,titre:null}};
+  if(e.mode==='correction'){
+    if(rap.length)return non('Trop tôt pour corriger',`${txtRap}. Ton ordonnance prévoit une correction seule 3 h après le repas.`);
+    const der=e.ev.filter(x=>x.type==='repas'&&Date.parse(x.ts)<=now+5*MIN).map(x=>(now-Date.parse(x.ts))/MIN).sort((a,b)=>a-b)[0];if(der!=null&&der<180)return non('Trop tôt pour corriger',`Tu as mangé il y a ${dureeTxt(Math.max(0,der))}. Ton ordonnance prévoit une correction seule 3 h après le repas.`);
+    if(e.cetones){al.unshift('Bois beaucoup, contrôle glycémie et cétones toutes les 3 h. Pas d\'amélioration, vomissements ou moindre doute : urgences ou 15.');if(!cor)return non('Appelle un médecin','Des cétones au-dessus de 1 avec une glycémie sous 150 ne sont pas prévues par ton ordonnance. Appelle ton équipe ou le 15.',1);return finir(cor+o.cetones,[[`Correction à ${g.v}`,cor],['Cétones au-dessus de 1',o.cetones]])}
+    return cor?finir(cor,[[`Correction à ${g.v}`,cor]]):non('Pas de correction',`Tu es à ${g.v}. Ton ordonnance corrige à partir de ${o.paliers[0][0]}.`)}
+  if(e.taille!=='habituel'){const c=!rap.length&&cor;return{...non(e.taille==='sans'?'Dose fixe à ne pas faire telle quelle':'Dose fixe trop forte pour ce repas ?',`Tes ${o[e.moment]} UI du ${e.moment} sont prévues pour un repas habituel. ${e.taille==='sans'?'Sans glucides, elles pourraient provoquer une grosse hypo.':'Pour un repas léger, ton ordonnance ne donne pas de dose : demande à ton diabétologue comment l\'adapter.'}${c?` À ${g.v}, la correction seule serait de ${c} UI.`:''}`)}}
+  const base=o[e.moment];if(act>=base/2)return non('Déjà injecté ?',`${txtRap}. Refaire la dose du repas s'y ajouterait. Vérifie ton journal.`);
+  L1.push([`Repas du ${e.moment}`,base]);if(rap.length){al.unshift(`${txtRap} : elle agit encore.`);if(cor)al.unshift(`Correction de ${cor} UI non ajoutée, car ta dernière rapide date de moins de 3 h.`)}else if(cor)L1.push([`Correction à ${g.v}`,cor]);
+  return finir(base+(rap.length?0:cor),L1)}
+g.L={bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
+})(typeof window==='undefined'?globalThis:window);
