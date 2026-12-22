@@ -97,5 +97,10 @@ function bolus(e){const{ord:o,gly:g,now}=e,al=[],non=(titre,texte,urgent)=>({dos
   const base=o[e.moment];if(act>=base/2)return non('Déjà injecté ?',`${txtRap}. Refaire la dose du repas s'y ajouterait. Vérifie ton journal.`);
   L1.push([`Repas du ${e.moment}`,base]);if(rap.length){al.unshift(`${txtRap} : elle agit encore.`);if(cor)al.unshift(`Correction de ${cor} UI non ajoutée, car ta dernière rapide date de moins de 3 h.`)}else if(cor)L1.push([`Correction à ${g.v}`,cor]);
   return finir(base+(rap.length?0:cor),L1)}
-g.L={bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
+// ---------- Resucrage : 15 g, ou 20 g si c'est bas, rapide, ou si de l'insuline agit encore ----------
+const SUCRES={15:['3 morceaux de sucre','15 cl de jus de fruits ou de soda non light','1 cuillère à soupe de miel ou de confiture'],20:['4 morceaux de sucre','20 cl de jus de fruits ou de soda non light','1 bonne cuillère à soupe de miel ou de confiture']};
+function resucrage({v,pente=0,ev,now}){const av=(t,m)=>ev.filter(x=>x.type===t&&now-Date.parse(x.ts)<m*MIN&&Date.parse(x.ts)<=now+2*MIN),pris=av('sucre',60),act=av('rapide',180).reduce((s,x)=>s+ +x.unites,0),raisons=[];
+  if(v<54)raisons.push('tu es sous 54');if(pente<=-2)raisons.push('tu chutes vite');else if(act&&pente<=-1)raisons.push('tu descends avec de la rapide encore active');
+  const g=raisons.length?20:15;return{g,raisons,act,tours:pris.length,alerte:pris.length>=2&&v<70,eq:SUCRES[g]}}
+g.L={resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
 })(typeof window==='undefined'?globalThis:window);
