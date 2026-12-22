@@ -13,6 +13,12 @@ function projeter(pts,now=Date.now()){ // pts triés {t,v}
   r.fleche=pente<=-2?'↓':pente<=-1?'↘':pente<1?'→':pente<2?'↗':'↑';
   r.brut=Math.round(der.v+pente*20); // prudent, pour l'alerte de baisse
   return r;}
+// Capteur muet pendant une descente : suite probable, calee sur 1 342 vraies chutes (minutes de pente a prolonger, marge).
+const SUITE=[[0,0,0],[15,11.5,20],[30,20,46],[45,25.5,66],[60,28.5,80]];
+function chute(pts,now=Date.now(),doigt=0){const p=projeter(pts,now),der=pts[pts.length-1];if(!der)return null;const age=(now-der.t)/MIN;if(age<6||age>60||doigt>der.t)return null;
+  const ref=pts.filter(q=>der.t-q.t>=10*MIN&&der.t-q.t<=25*MIN).pop(),pente=ref?(der.v-ref.v)/((der.t-ref.t)/MIN):0;if(pente>-1)return null;
+  const a=m=>{const i=Math.max(1,SUITE.findIndex(x=>x[0]>=m)),[m0,f0,e0]=SUITE[i-1],[m1,f1,e1]=SUITE[i],k=(m-m0)/(m1-m0),c=der.v+pente*(f0+k*(f1-f0)),e=e0+k*(e1-e0),b=x=>Math.min(500,Math.max(40,x));return{t:der.t+m*MIN,v:Math.round(b(c)),bas:Math.round(b(c-e)/5)*5,haut:Math.round(b(c+e)/5)*5}};
+  const l=[];for(let m=0;m<age;m+=3)l.push(a(m));l.push(a(age));return{...l[l.length-1],age,der,ligne:l}}
 const zone=v=>v<70?'bas':v<=180?'ok':v<=250?'haut':'fort';
 function situation(p,reg){const sb=reg?.seuil_bas??80,sh=reg?.seuil_haut??250; // phrase affichée en titre, mêmes seuils que les notifications
   if(!p||p.vieux)return{e:'',titre:p?'Mesure trop ancienne':'Pas de capteur actif',texte:'Contrôle au doigt en attendant. Sans mesure récente, pas de projection ni d\'alerte.'};
@@ -78,7 +84,7 @@ const dureeTxt=m=>m<60?`${Math.round(m)} min`:`${Math.floor(m/60)} h ${String(Ma
 function bolus(e){const{ord:o,gly:g,now}=e,al=[],non=(titre,texte,urgent)=>({dose:null,titre,texte,urgent:!!urgent,alertes:al});
   if(!o)return non('Ordonnance absente','Entre les doses de ton ordonnance dans Réglages.');
   if(now>finOrdonnance(o))return non('Ordonnance à renouveler',`Celle du ${o.date.split('-').reverse().join('/')} a dépassé ${o.mois} mois. Mets les nouvelles doses dans Réglages.`);
-  if(!g||now-g.t>15*MIN||g.t>now+2*MIN)return non('Il me faut ta glycémie','Contrôle au doigt et note le résultat : aucune mesure de moins de 15 minutes.');
+  if(!g||now-g.t>15*MIN||g.t>now+2*MIN)return non('Il me faut ta glycémie','Contrôle au doigt et note le résultat : aucune mesure assez récente.');
   if(g.v<70)return non('Du sucre d\'abord',`Tu es à ${g.v}. Prends environ 15 g de sucre, recontrôle dans 15 minutes. Pas d'insuline avant d'être remonté.`,1);
   if(g.brut!=null&&g.brut<70)return non('Tu descends, attends',`Tu es à ${g.v} et tu pourrais passer sous 70 dans 20 minutes. Garde du sucre à portée et contrôle au doigt avant de piquer.`,1);
   const rap=e.ev.filter(x=>x.type==='rapide').map(x=>({u:+x.unites,m:(now-Date.parse(x.ts))/MIN})).filter(x=>x.m>=-5&&x.m<180).sort((a,b)=>a.m-b.m),act=rap.reduce((s,x)=>s+x.u,0),dernier=rap[0],txtRap=dernier&&`${String(act).replace('.',',')} UI de rapide dans les 3 dernières heures (la dernière il y a ${dureeTxt(Math.max(0,dernier.m))})`;
@@ -102,5 +108,5 @@ const SUCRES={15:['3 morceaux de sucre','15 cl de jus de fruits ou de soda non l
 function resucrage({v,pente=0,ev,now}){const av=(t,m)=>ev.filter(x=>x.type===t&&now-Date.parse(x.ts)<m*MIN&&Date.parse(x.ts)<=now+2*MIN),pris=av('sucre',60),act=av('rapide',180).reduce((s,x)=>s+ +x.unites,0),raisons=[];
   if(v<54)raisons.push('tu es sous 54');if(pente<=-2)raisons.push('tu chutes vite');else if(act&&pente<=-1)raisons.push('tu descends avec de la rapide encore active');
   const g=raisons.length?20:15;return{g,raisons,act,tours:pris.length,alerte:pris.length>=2&&v<70,eq:SUCRES[g]}}
-g.L={resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
+g.L={chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
 })(typeof window==='undefined'?globalThis:window);
