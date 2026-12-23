@@ -115,5 +115,13 @@ function resucrage({v,pente=0,ev,now}){const av=(t,m)=>ev.filter(x=>x.type===t&&
 const MARGE={dit:0,etiquette:0,habitude:.15,photo:.25,courant:.35};
 function compterAliments(al){const g=al.map(x=>x.grammes*x.pour100/100),t=Math.min(500,g.reduce((a,b)=>a+b,0)),m=Math.sqrt(g.reduce((s,v,i)=>s+(v*(MARGE[al[i].source]??.35))**2,0)),flou=Math.round(m)>=1;
   return{glucides:Math.round(t),glucides_min:flou?Math.max(0,Math.round(t-m)):null,glucides_max:flou?Math.min(500,Math.round(t+m)):null}}
-g.L={compterAliments,debutCapteur,chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
+// Les oublis probables des 24 dernieres heures : une montee nette sans rien de note, ou une rapide sans repas.
+// Une montee compte si elle gagne au moins `seuil` mg/dL en 90 min, hors nuit et hors rebond d'hypo, et si elle a eu le temps de se confirmer.
+function montees(pts,seuil=50){const s=lisser(pts),o=[];for(let i=0;i<s.length-1;i++){if(s[i+1].t-s[i].t>30*MIN||s[i+1].v-s[i].v<4)continue;let k=i,j=i;while(j+1<s.length&&s[j+1].t-s[j].t<=30*MIN&&s[j+1].v>s[k].v-10){j++;if(s[j].v>s[k].v)k=j}
+    const w=s.slice(i,k+1).filter(x=>x.t<=s[i].t+90*MIN);if(w.length>2&&w[w.length-1].v-s[i].v>=seuil)o.push({t:s[i].t,v:Math.round(s[i].v),pic:Math.round(s[k].v),tp:s[k].t});i=Math.max(i,k)}return o}
+function oublis(pts,ev,now=Date.now()){const e=ev.map(x=>({...x,t:Date.parse(x.ts)})).filter(x=>now-x.t<30*3600000),h=t=>{const d=new Date(t);return d.getHours()+d.getMinutes()/60},vu=(type,t,av,ap)=>e.some(x=>type.includes(x.type)&&x.t>=t-av*MIN&&x.t<=t+ap*MIN),o=[];
+  for(const m of montees(pts.filter(p=>now-p.t<24*3600000)))if(h(m.t)>=6&&h(m.t)<23.5&&m.v>=75&&now-m.t>=60*MIN&&!vu(['repas'],m.t,150,45)&&!vu(['sucre'],m.t,60,45)&&!e.some(x=>x.type==='note'&&x.libelle==='Montée sans repas'&&Math.abs(x.t-m.t)<75*MIN))o.push({genre:'montee',...m});
+  for(const x of e)if(x.type==='rapide'&&now-x.t>=75*MIN&&now-x.t<24*3600000&&!vu(['repas'],x.t,90,75)&&!e.some(y=>y.type==='note'&&y.libelle==='Correction'&&Math.abs(y.t-x.t)<5*MIN))o.push({genre:'dose',t:x.t,unites:+x.unites});
+  const doses=[...o.filter(x=>x.genre==='dose'),...e.filter(x=>x.type==='note'&&x.libelle==='Correction')];return o.filter(x=>x.genre==='dose'||!doses.some(d=>Math.abs(d.t-x.t)<120*MIN)).sort((a,b)=>b.t-a.t)}
+g.L={montees,oublis,compterAliments,debutCapteur,chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
 })(typeof window==='undefined'?globalThis:window);
