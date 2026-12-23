@@ -20,8 +20,12 @@ var F = (() => {
   // filets.ts
   var filets_exports = {};
   __export(filets_exports, {
+    AUBE: () => AUBE,
+    MATIN: () => MATIN,
+    SOIR: () => SOIR,
     creneaux: () => creneaux,
     filets: () => filets,
+    nuit: () => nuit,
     paris: () => paris,
     pique: () => pique
   });
@@ -46,24 +50,31 @@ var F = (() => {
   }
   var pique = (r, ev) => ev.some((x) => x.type === "rapide" && Date.parse(x.ts) >= Date.parse(r.ts) - 45 * MIN && Date.parse(x.ts) <= Date.parse(r.ts) + 120 * MIN);
   var TITRES = { matin: "Petit d\xE9jeuner : tu manges ?", midi: "D\xE9jeuner : tu manges ?", soir: "D\xEEner : tu manges ?" };
-  function filets(rappels, ev, etats, now, v) {
-    const out = [], C = creneaux(rappels, ev, etats, now), d = paris(now);
+  var SOIR = 21 * 60 + 30;
+  var AUBE = 5 * 60 + 30;
+  var MATIN = 8 * 60;
+  function nuit(now, eveil = 0) {
+    const d = paris(now);
+    if (d.min >= SOIR || d.min < AUBE) return true;
+    return d.min < MATIN && !(eveil >= d.minuit + AUBE * MIN && eveil <= now);
+  }
+  var ECART = { midi: 60, soir: 60, lente: 25 };
+  function filets(rappels, ev, etats, now, v, eveil = 0) {
+    const out = [], C = creneaux(rappels, ev, etats, now), d = paris(now), dort = nuit(now, eveil);
     if (v != null && v < 70) return out;
     for (const c of C) {
-      if (c.fait || c.saute || now < c.t0 || now > c.t0 + 180 * MIN) continue;
-      const e = c.e, dep = e.rappel_a ? Math.max(c.t0, Date.parse(e.rappel_a)) : c.t0, n = e.envois ?? 0;
-      if (now < dep || n >= 3 || e.dernier && now - Date.parse(e.dernier) < 9.5 * MIN) continue;
-      out.push(c.quoi === "lente" ? { creneau: "lente", n, tag: "lente", titre: n ? "Ta lente n'est toujours pas not\xE9e" : "C'est l'heure de ta lente", corps: "Si tu l'as d\xE9j\xE0 faite, note-la. Un doute ? Ne la refais pas, v\xE9rifie d'abord." } : { creneau: c.quoi, n, tag: "repas", titre: n ? "Je n'ai pas ta r\xE9ponse" : TITRES[c.quoi], corps: n ? "Tu manges, plus tard, ou tu sautes ce repas ?" : "Photo de l'assiette avant la premi\xE8re bouch\xE9e, puis ton insuline." });
+      if (c.fait || c.saute) continue;
+      const e = c.e, voulu = e.rappel_a ? Date.parse(e.rappel_a) : 0, n = e.envois ?? 0, t8 = d.minuit + MATIN * MIN;
+      const t0 = c.quoi === "matin" ? (eveil >= d.minuit + AUBE * MIN && eveil < t8 ? eveil : t8) + 45 * MIN : c.t0, dep = voulu ? Math.max(voulu, c.quoi === "matin" ? 0 : t0) : t0;
+      if (now < dep || now > dep + 180 * MIN || dort && !(voulu && n === 0) || n >= (ECART[c.quoi] ? 2 : 1) || e.dernier && now - Date.parse(e.dernier) < (ECART[c.quoi] ?? 0) * MIN - 3e4) continue;
+      out.push(c.quoi === "lente" ? { creneau: "lente", n, tag: "lente", titre: n ? "Ta lente n'est toujours pas not\xE9e" : "C'est l'heure de ta lente", corps: "Si tu l'as d\xE9j\xE0 faite, note-la." } : { creneau: c.quoi, n, tag: "repas", titre: TITRES[c.quoi], corps: n ? "Rien n'est not\xE9 pour ce repas." : "Une photo ou une phrase, puis ton insuline." });
     }
+    if (dort) return out;
     for (const r of ev) {
       if (r.type !== "repas" || r.sans_insuline) continue;
       const age = (now - Date.parse(r.ts)) / MIN, g = r.glucides_max ?? r.glucides;
       if (age < 5 || age >= 40 || g != null && Number(g) < 20 || pique(r, ev)) continue;
       out.push({ cle: `inj:${r.id}:${age < 15 ? 1 : 2}`, delai: 1e5, tag: "injection", titre: "Et ton insuline ?", corps: "Ton repas est not\xE9, pas ton injection. Un doute ? Ne la refais pas, v\xE9rifie d'abord." });
-    }
-    if (d.min >= 22 * 60 + 45 && d.min < 23 * 60) {
-      const nom = { matin: "petit d\xE9jeuner", midi: "d\xE9jeuner", soir: "d\xEEner", lente: "lente" }, trous = C.filter((c) => !c.fait && !c.saute && c.t0 < now).map((c) => nom[c.quoi]);
-      if (trous.length) out.push({ cle: `bilan:${d.jour}`, delai: 1e5, tag: "bilan", titre: "Il manque des r\xE9ponses aujourd'hui", corps: `\xC0 compl\xE9ter : ${trous.join(", ")}. C'est pour le journal, pas pour rattraper une dose.` });
     }
     return out;
   }
