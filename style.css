@@ -77,3 +77,6 @@ dialog[open]{height:fit-content;align-content:start;grid-auto-rows:max-content;o
 .mot{animation:parait .45s ease-out both}@keyframes parait{from{opacity:0}}.entre{animation:monte .4s ease-out both}@keyframes monte{from{opacity:0;transform:translateY(8px)}}}
 .fil{align-content:start}
 .sug+p{transition:opacity .4s}.sug.cache+p{opacity:0}
+.entete.large{grid-template-columns:94px 1fr 94px}.entete.large>.verre:first-child{justify-self:start}.verre.duo{width:auto;justify-self:end;border-radius:23px;display:flex}.duo button{width:46px;height:44px;min-height:44px;padding:0;background:none;border:0;border-radius:50%;display:grid;place-items:center;position:relative}.duo button+button{margin-left:-2px}
+.anneaucap circle{fill:none}.duo .anneaucap{width:25px;height:25px}.anneaucap .piste{stroke:currentColor;opacity:.28;stroke-width:2.3}.anneaucap .reste{stroke:currentColor;stroke-width:2.3;stroke-linecap:round}.anneaucap .coeur{stroke:currentColor;stroke-width:2}.anneaucap.haut{color:var(--haut)}.anneaucap.bas{color:var(--bas)}
+.vie{display:flex;align-items:center;gap:18px}.vie .anneaucap{width:74px;height:74px;flex:none}.vie .gros{font-size:32px;line-height:1.1}
