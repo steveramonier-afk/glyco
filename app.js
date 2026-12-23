@@ -193,7 +193,7 @@ function feuille(t,arg){
   if(t==='doigt'){const v=nombre('mg/dL');return ouvrir('Glycémie au doigt',v,q.el,valider(async()=>{const mgdl=Math.round(num(v,'Glycémie en mg/dL',20,600,true));await ok(sb.from('glycemies').upsert({user_id:user.id,ts:q.get(),mgdl,source:'doigt'}));dlg.close();await charger();rendre();toast('Noté.')}))}}
 const nomIco=t=>({rapide:'insuline',lente:'insuline'})[t]||t;
 const NOMS={repas:'Repas',rapide:'Rapide',lente:'Lente',sucre:'Resucrage',sport:'Sport',note:'Note'};
-const detail=e=>[e.libelle,e.glucides_min!=null?`${e.glucides_min} à ${e.glucides_max} g de glucides (photo)`:e.glucides!=null&&`${e.glucides} g de glucides`,e.unites!=null&&`${String(e.unites).replace('.',',')} unités`,e.duree_min&&`${e.duree_min} min`,e.intensite].filter(Boolean).join(' · ');
+const detail=e=>[e.libelle,e.glucides_min!=null?`environ ${Math.round(e.glucides??(e.glucides_min+e.glucides_max)/2)} g de glucides (${e.glucides_min} à ${e.glucides_max})`:e.glucides!=null&&`${e.glucides} g de glucides`,e.unites!=null&&`${String(e.unites).replace('.',',')} unités`,e.duree_min&&`${e.duree_min} min`,e.intensite].filter(Boolean).join(' · ');
 function verifier(l){ouvrir('Vérifie avant de noter',h('div',{},l.map(e=>h('div',{class:'ligne'},h('time',{},hm(e.ts)),h('div',{},h('b',{},NOMS[e.type]),h('div',{},detail(e)||'Sans détail'))))),h('p',{class:'doux'},'Si ce n\'est pas ça, ferme et reformule.'),h('button',{class:'fort',onclick:agir(()=>enregistrer(l))},"C'est bon"))}
 
 // ---------- Journal ----------
