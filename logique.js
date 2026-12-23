@@ -111,5 +111,9 @@ const SUCRES={15:['3 morceaux de sucre','15 cl de jus de fruits ou de soda non l
 function resucrage({v,pente=0,ev,now}){const av=(t,m)=>ev.filter(x=>x.type===t&&now-Date.parse(x.ts)<m*MIN&&Date.parse(x.ts)<=now+2*MIN),pris=av('sucre',60),act=av('rapide',180).reduce((s,x)=>s+ +x.unites,0),raisons=[];
   if(v<54)raisons.push('tu es sous 54');if(pente<=-2)raisons.push('tu chutes vite');else if(act&&pente<=-1)raisons.push('tu descends avec de la rapide encore active');
   const g=raisons.length?20:15;return{g,raisons,act,tours:pris.map(x=>Date.parse(x.ts)).sort((a,b)=>a-b).reduce((o,t)=>t-o.t>=12*MIN?{t,n:o.n+1}:o,{t:-1e15,n:0}).n,total:pris.reduce((s,x)=>s+(+x.glucides||0),0),eq:SUCRES[g]}}
-g.L={debutCapteur,chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
+// Glucides d'un repas : grammes x glucides pour 100 g. La marge depend de l'origine de la quantite. Meme calcul que dans la fonction coach.
+const MARGE={dit:0,etiquette:0,habitude:.15,photo:.25,courant:.35};
+function compterAliments(al){const g=al.map(x=>x.grammes*x.pour100/100),t=Math.min(500,g.reduce((a,b)=>a+b,0)),m=Math.sqrt(g.reduce((s,v,i)=>s+(v*(MARGE[al[i].source]??.35))**2,0)),flou=Math.round(m)>=1;
+  return{glucides:Math.round(t),glucides_min:flou?Math.max(0,Math.round(t-m)):null,glucides_max:flou?Math.min(500,Math.round(t+m)):null}}
+g.L={compterAliments,debutCapteur,chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
 })(typeof window==='undefined'?globalThis:window);
