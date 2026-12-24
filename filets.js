@@ -48,7 +48,15 @@ var F = (() => {
       return { quoi: r.quoi, t0, e, repas, fait: !!repas, saute: e.etat === "saute" };
     });
   }
-  var pique = (r, ev) => ev.some((x) => x.type === "rapide" && Date.parse(x.ts) >= Date.parse(r.ts) - 45 * MIN && Date.parse(x.ts) <= Date.parse(r.ts) + 120 * MIN);
+  var directe = (r, ev) => ev.some((x) => x.type === "rapide" && Date.parse(x.ts) >= Date.parse(r.ts) - 45 * MIN && Date.parse(x.ts) <= Date.parse(r.ts) + 120 * MIN);
+  var estSoir = (ts) => {
+    const m = paris(Date.parse(ts)).min;
+    return m >= 17 * 60 + 30 || m < 3 * 60;
+  };
+  var pique = (r, ev) => directe(r, ev) || estSoir(r.ts) && ev.some((y) => {
+    const e = Date.parse(r.ts) - Date.parse(y.ts);
+    return y.type === "repas" && e > 0 && e <= 240 * MIN && estSoir(y.ts) && directe(y, ev);
+  });
   var TITRES = { matin: "Petit d\xE9jeuner : tu manges ?", midi: "D\xE9jeuner : tu manges ?", soir: "D\xEEner : tu manges ?" };
   var SOIR = 21 * 60 + 30;
   var AUBE = 5 * 60 + 30;
