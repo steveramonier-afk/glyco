@@ -95,3 +95,4 @@ nav .coach{position:relative}nav .point:after{content:'';position:absolute;top:1
 .dujour button{align-content:start}
 nav,.parler,#toast,#voix,#bilan,dialog,body::before{translate:0 var(--dec,0px)}
 body::before{content:'';position:fixed;inset:0 0 auto;height:calc(env(safe-area-inset-top) + 14px);z-index:4;pointer-events:none;background:linear-gradient(var(--fond) 68%,transparent);opacity:0;transition:opacity .2s}body.defile::before{opacity:1}
+.avis{justify-self:start;min-height:40px;width:44px;padding:0;margin:-4px 0 0 -10px;background:none;color:var(--doux);display:grid;place-items:center}.avis svg{width:19px;height:19px}.avis:disabled{color:var(--ok);opacity:1}.raisons{display:grid;grid-template-columns:1fr 1fr;gap:10px}

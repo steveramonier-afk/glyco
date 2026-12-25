@@ -49,13 +49,13 @@ var F = (() => {
     });
   }
   var directe = (r, ev) => ev.some((x) => x.type === "rapide" && Date.parse(x.ts) >= Date.parse(r.ts) - 45 * MIN && Date.parse(x.ts) <= Date.parse(r.ts) + 120 * MIN);
-  var estSoir = (ts) => {
+  var tablee = (ts) => {
     const m = paris(Date.parse(ts)).min;
-    return m >= 17 * 60 + 30 || m < 3 * 60;
+    return m >= 10 * 60 + 30 && m < 15 * 60 + 30 ? "midi" : m >= 17 * 60 + 30 || m < 3 * 60 ? "soir" : "";
   };
-  var pique = (r, ev) => directe(r, ev) || estSoir(r.ts) && ev.some((y) => {
+  var pique = (r, ev) => directe(r, ev) || !!tablee(r.ts) && ev.some((y) => {
     const e = Date.parse(r.ts) - Date.parse(y.ts);
-    return y.type === "repas" && e > 0 && e <= 240 * MIN && estSoir(y.ts) && directe(y, ev);
+    return y.type === "repas" && e > 0 && e <= 240 * MIN && tablee(y.ts) === tablee(r.ts) && directe(y, ev);
   });
   var TITRES = { matin: "Petit d\xE9jeuner : tu manges ?", midi: "D\xE9jeuner : tu manges ?", soir: "D\xEEner : tu manges ?" };
   var SOIR = 21 * 60 + 30;
