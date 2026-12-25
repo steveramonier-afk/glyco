@@ -93,3 +93,5 @@ dialog[open]{height:fit-content;align-content:start;grid-auto-rows:max-content;o
 
 nav .coach{position:relative}nav .point:after{content:'';position:absolute;top:12px;left:calc(50% + 10px);width:9px;height:9px;border-radius:50%;background:var(--ok)}
 .dujour button{align-content:start}
+nav,.parler,#toast,#voix,#bilan,dialog,body::before{translate:0 var(--dec,0px)}
+body::before{content:'';position:fixed;inset:0 0 auto;height:calc(env(safe-area-inset-top) + 14px);z-index:4;pointer-events:none;background:linear-gradient(var(--fond) 68%,transparent);opacity:0;transition:opacity .2s}body.defile::before{opacity:1}

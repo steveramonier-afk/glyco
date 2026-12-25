@@ -444,3 +444,14 @@ sb.auth.onAuthStateChange((ev,s)=>setTimeout(()=>{if(s?.user)entrer(s.user);else
 if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(user)rafraichir(true).then(()=>ouvrirDepuis(e.data?.tag))})}
 setInterval(()=>{if(user&&!document.hidden)rafraichir(true)},60000);document.addEventListener('visibilitychange',()=>{if(user&&!document.hidden)rafraichir(true)});
 addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(user&&t){history.replaceState(0,'',location.pathname);ouvrirDepuis(t)}});
+// iOS 26 garde parfois le decalage du clavier apres sa fermeture : ce qui est fixe reste perche. On force une remise a plat, puis on compense ce qui reste.
+(()=>{const v=window.visualViewport,R=document.documentElement;let plein=innerHeight,t=[];
+  const ecrit=()=>/^(TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||document.activeElement?.matches?.('input:not([type=checkbox]):not([type=file])'),
+  voile=()=>document.body.classList.toggle('defile',scrollY>10);
+  addEventListener('scroll',voile,{passive:true});if(!v)return;
+  const coince=()=>v.scale<1.02&&v.offsetTop>40&&(!ecrit()||v.height>plein-120),
+  caler=()=>{plein=Math.max(plein,innerHeight);const d=coince()?Math.round(v.offsetTop):0;R.style.setProperty('--dec',d+'px')},
+  aplat=()=>{if(coince()&&!attente&&!vx){const y=scrollY;app.style.display='none';void app.offsetHeight;app.style.display='';scrollTo(0,y)}caler()};
+  v.addEventListener('resize',caler);v.addEventListener('scroll',caler);addEventListener('scroll',caler,{passive:true});
+  addEventListener('focusin',caler);addEventListener('focusout',()=>{t.forEach(clearTimeout);t=[setTimeout(aplat,150),setTimeout(caler,400),setTimeout(aplat,800)]});
+  addEventListener('orientationchange',()=>{plein=0;setTimeout(caler,400)});document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(aplat,300)})})();
