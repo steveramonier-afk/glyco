@@ -1,6 +1,8 @@
 // Calculs purs, testables hors navigateur.
 (function(g){
 const MIN=60000;
+// Fleche de Libre (1 a 5) -> sens affiche, pour montrer la meme que l'appli officielle.
+const SENS={1:-2,2:-1,3:0,4:1,5:2};
 const FLECHES={1:'↓',2:'↘',3:'→',4:'↗',5:'↑'};
 function projeter(pts,now=Date.now()){ // pts triés {t,v}
   const der=pts[pts.length-1];if(!der)return null;
@@ -9,7 +11,7 @@ function projeter(pts,now=Date.now()){ // pts triés {t,v}
   if(r.vieux||!ref)return r;
   const pente=(der.v-ref.v)/((der.t-ref.t)/MIN);
   const c=der.v+pente*10; // pente amortie : la plus juste en rejouant l'historique
-  r.pente=pente;r.centre=Math.min(500,Math.max(40,Math.round(c)));r.bas=Math.max(40,Math.round((c-20)/5)*5);r.haut=Math.min(500,Math.max(r.bas+20,Math.round((c+20)/5)*5));
+  r.pente=pente;r.sens=SENS[der.f]??pente;r.centre=Math.min(500,Math.max(40,Math.round(c)));r.bas=Math.max(40,Math.round((c-20)/5)*5);r.haut=Math.min(500,Math.max(r.bas+20,Math.round((c+20)/5)*5));
   r.fleche=pente<=-2?'↓':pente<=-1?'↘':pente<1?'→':pente<2?'↗':'↑';
   r.brut=Math.round(der.v+pente*20); // prudent, pour l'alerte de baisse
   return r;}
@@ -25,16 +27,17 @@ function debutCapteur(pts){let i=pts.length-1;if(i<0)return null;while(i>0&&pts[
 const zone=v=>v<70?'bas':v<=180?'ok':v<=250?'haut':'fort';
 function situation(p,reg){const sb=reg?.seuil_bas??80,sh=reg?.seuil_haut??250; // phrase affichée en titre, mêmes seuils que les notifications
   if(!p||p.vieux)return{e:'',titre:p?'Mesure trop ancienne':'Pas de capteur actif',texte:'Contrôle au doigt en attendant. Sans mesure récente, pas de projection ni d\'alerte.'};
-  const{v,pente:d=0,brut=v}=p;
+  const{v,pente:d=0,brut=v,sens:m=d}=p,calme=v>=80&&m>-1; // calme : Libre ne voit pas de vraie baisse et il reste de la marge
   if(v<54)return{e:'bas',urgent:1,titre:'Hypo sévère',texte:'Prends du sucre maintenant et préviens quelqu\'un.'};
   if(v<70)return{e:'bas',urgent:1,titre:'Tu es en hypo',texte:'Prends du sucre maintenant, puis recontrôle dans 15 minutes.'};
-  if(d<0&&brut<70)return{e:'bas',urgent:1,titre:'Hypo possible',texte:'Ça descend. Contrôle et garde du sucre à portée.'};
+  if(d<0&&brut<70&&!calme)return{e:'bas',urgent:1,titre:'Hypo possible',texte:'Ça descend. Contrôle et garde du sucre à portée.'};
+  if(d<0&&brut<sb&&v>=sb&&calme)return{e:'haut',titre:'Légère baisse, à surveiller',texte:''};
   if(d<0&&(v<sb||brut<sb))return{e:'haut',titre:'Tu approches de l\'hypo',texte:'Garde du sucre à portée.'};
   const e=zone(v);
   if(d>=1&&brut>=sh&&v<sh)return{e:'fort',titre:'Tu montes vite',texte:`Tu risques de passer au-dessus de ${sh}.`};
-  if(v>=300)return{e:'fort',titre:d<=-1?'Haut, mais ça descend':'Très haut',texte:''};
-  if(v>180)return{e,titre:d>=1?'Haut, et ça monte':d<=-1?'Haut, mais ça descend':'Au-dessus de ta cible',texte:''};
-  return{e,titre:d>=1?'Dans la cible, ça monte':d<=-1?'Dans la cible, ça descend':'Tu es stable',texte:''}}
+  if(v>=300)return{e:'fort',titre:m<=-1?'Haut, mais ça descend':'Très haut',texte:''};
+  if(v>180)return{e,titre:m>=1?'Haut, et ça monte':m<=-1?'Haut, mais ça descend':'Au-dessus de ta cible',texte:''};
+  return{e,titre:m>=1?'Dans la cible, ça monte':m<=-1?'Dans la cible, ça descend':'Tu es stable',texte:''}}
 function lisser(pts){const m=new Map();for(const p of pts){const k=Math.floor(p.t/(15*MIN));const o=m.get(k)||{s:0,n:0};o.s+=p.v;o.n++;m.set(k,o)}
   return[...m].sort((a,b)=>a[0]-b[0]).map(([k,o])=>({t:k*15*MIN,v:o.s/o.n}))}
 function stats(pts){if(!pts.length)return null;const n=pts.length,p=f=>Math.round(100*pts.filter(f).length/n);
