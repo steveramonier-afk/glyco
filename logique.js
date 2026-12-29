@@ -24,6 +24,8 @@ function chute(pts,now=Date.now(),doigt=0){const p=projeter(pts,now),der=pts[pts
   const l=[];for(let m=0;m<age;m+=3)l.push(a(m));l.push(a(age));return{...l[l.length-1],age,der,ligne:l}}
 // Heure de debut du capteur en cours, d'apres le dernier grand trou de mesures (55 min ou plus).
 function debutCapteur(pts){let i=pts.length-1;if(i<0)return null;while(i>0&&pts[i].t-pts[i-1].t<55*MIN)i--;return pts[i].t}
+// Un trou de mesures ressemble a une pose. La date lue dans LibreLinkUp tranche, si elle a ete relue assez longtemps apres le trou (le serveur la garde 20 min).
+function capteurNeuf(pts,pose,now=Date.now()){const d=debutCapteur(pts),H12=12*60*MIN;if(pose?.debut&&now-pose.debut<H12)return true;if(d==null||now-d>=H12)return false;return!(pose?.debut&&pose.vu>=d+21*MIN)}
 const zone=v=>v<70?'bas':v<=180?'ok':v<=250?'haut':'fort';
 function situation(p,reg){const sb=reg?.seuil_bas??80,sh=reg?.seuil_haut??250; // phrase affichée en titre, mêmes seuils que les notifications
   if(!p||p.vieux)return{e:'',titre:p?'Mesure trop ancienne':'Pas de capteur actif',texte:'Contrôle au doigt en attendant. Sans mesure récente, pas de projection ni d\'alerte.'};
@@ -55,14 +57,16 @@ const MOTS={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9
 const LENTE='lente|lantus|toujeo|tresiba|levemir|abasaglar',SPORT='sport|muscu(?:lation)?|course|courir|couru|footing|v[ée]lo|marche|marché|natation|nage|foot|rando(?:nnée)?|ski|padel|tennis|salle';
 function comprendre(texte,favoris=[],now=Date.now()){
   let s=' '+texte.trim().replace(/[’]/g,"'")+' ',ts=now,m;const out=[];
-  s=s.replace(new RegExp(`(^|[\\s,])(${Object.keys(MOTS).join('|')})(?=\\s+(?:unit|ui\\b|u\\b|min|heure|g\\b|gramme))`,'gi'),(_,a,b)=>a+MOTS[b.toLowerCase()]);
+  s=s.replace(new RegExp(`(^|[\\s,])(${Object.keys(MOTS).join('|')})(?=\\s+(?:unit|ui\\b|u\\b|min|heure|g\\b|gramme|morceau|sucres?\\b))`,'gi'),(_,a,b)=>a+MOTS[b.toLowerCase()]);
   if(m=s.match(/il y a (?:(\d+)\s*h(?:eures?)?\s*)?(?:(\d+)\s*(?:min(?:utes?)?)?)?(?=[\s,.])/i)){if(m[1]||m[2]){ts=now-((+m[1]||0)*60+(+m[2]||0))*MIN;s=s.replace(m[0],' ')}}
   else if(m=s.match(/(?:à|a|vers)\s+(\d{1,2})\s*(?:h|:|heures?)\s*(\d{2})?(?=[\s,.])/i)){if(+m[1]<24&&(+m[2]||0)<60){const d=new Date(now);d.setHours(+m[1],+m[2]||0,0,0);if(d.getTime()>now+5*MIN)d.setDate(d.getDate()-1);ts=d.getTime();s=s.replace(m[0],' ')}}
   s=s.replace(new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(?:unit[ée]s?|ui|u)(?![a-zà-ÿ])(\\s*(?:d'|de |en |d'insuline )?\\s*(?:insuline\\s*)?(?:(${LENTE})|rapide|novorapid|humalog|fiasp|apidra|lyumjev)?)?`,'gi'),(x,n,_,l)=>{out.push({type:l?'lente':'rapide',unites:+n.replace(',','.')});return' '});
   let gl=null;s=s.replace(/(\d+(?:[.,]\d+)?)\s*g(?:rammes?)?\s*(?:de\s+)?glucides?/i,(x,n)=>{gl=+n.replace(',','.');return' '});
   if(m=s.match(new RegExp(`(?:^|[^a-zà-ÿ])(${SPORT})(?![a-zà-ÿ])`,'i'))){let d=null;s=s.replace(/(?:(\d+)\s*h(?:eures?)?\s*(\d{2})?|(\d+)\s*min(?:utes?)?)(?=[\s,.])/i,(x,h,mm,mi)=>{d=h?+h*60+(+mm||0):+mi;return' '});
     out.push({type:'sport',libelle:m[1][0].toUpperCase()+m[1].slice(1).toLowerCase(),duree_min:d});s=s.replace(new RegExp(`(?:de |du |la |le )?${m[1]}`,'i'),' ')}
-  const sucre=/resucr|dextro|morceaux? de sucre|(?:^|\s)jus\s/i.test(s);
+  // « 30 g de sucre » seul est un resucrage ; dans une phrase plus longue (« yaourt avec 10 g de sucre »), c'est un repas.
+  const seul=/^[\s,.]*(?:(?:j'ai|je viens d[e']|pris|prendre|mangé|avalé|de|du)\s+)*\d+(?:[.,]\d+)?\s*(?:g(?:rammes?)?\s*(?:de\s+)?)?sucres?[\s,.!]*$/i.test(s),sucre=seul||/resucr|dextro|morceaux? de sucre|(?:^|\s)jus\s/i.test(s);
+  if(sucre&&gl==null){if(m=s.match(/(\d+(?:[.,]\d+)?)\s*g(?:rammes?)?(?![a-zà-ÿ])(?:\s*(?:de\s+)?sucres?(?![a-zà-ÿ]))?/i)){gl=+m[1].replace(',','.');s=s.replace(m[0],' ')}else if(m=s.match(/(\d+)\s*(?:morceaux?(?:\s+de\s+sucre)?|sucres?)(?![a-zà-ÿ])/i))gl=5*m[1]}
   const V="j'ai|je me suis|je viens d[e']?|mangé|pris|fait|injecté|piqué|bu|insuline|rapide|resucr\\S*",P="avec|et|puis|plus|de|pour|du|des|de la|une?|le|la|les|d'";
   s=s.replace(/[\s,.;+]+/g,' ');
   for(let i=0;i<6;i++){s=s.replace(new RegExp(`^\\s*(?:${V}|${P})(?=\\s|$)`,'i'),' ').replace(new RegExp(`(?:\\s)(?:${V}|${P})\\s*$`,'i'),' ').replace(/\s+/g,' ')}
@@ -104,8 +108,8 @@ function bolus(e){const{ord:o,gly:g,now}=e,al=[],non=(titre,texte,urgent)=>({dos
     // 3 h apres la derniere rapide et le dernier repas, a 15 min pres. Avant, on dit combien et a partir de quand.
     const der=e.ev.filter(x=>(x.type==='repas'||x.type==='rapide')&&Date.parse(x.ts)<=now+5*MIN).map(x=>({r:x.type==='rapide',m:Math.max(0,(now-Date.parse(x.ts))/MIN)})).sort((a,b)=>a.m-b.m)[0],prevu=cor+(e.cetones&&cor?o.cetones:0);
     if(der&&der.m<165&&prevu){const q=new Date(now+(180-der.m)*MIN);return non(`${prevu} UI, à partir de ${q.getHours()}h${String(q.getMinutes()).padStart(2,'0')}`,`C'est ce que prévoit ton ordonnance à ${g.v}, 3 h après ${der.r?'ta dernière rapide':'ton repas'} (il y a ${dureeTxt(der.m)}). Le chiffre suivra ta glycémie d'ici là.`)}
-    if(e.cetones){al.unshift('Bois beaucoup, contrôle glycémie et cétones toutes les 3 h. Pas d\'amélioration, vomissements ou moindre doute : urgences ou 15.');if(!cor)return non('Appelle un médecin','Des cétones au-dessus de 1 avec une glycémie sous 150 ne sont pas prévues par ton ordonnance. Appelle ton équipe ou le 15.',1);return finir(cor+o.cetones,[[`Correction à ${g.v}`,cor],['Cétones au-dessus de 1',o.cetones]])}
-    if(neuf)return non('Capteur trop récent pour corriger',`Il affiche ${g.v}, mais il est posé depuis moins de 12 h et peut se tromper nettement. Note une glycémie au doigt pour calculer la correction.`);return cor?finir(cor,[[`Correction à ${g.v}`,cor]]):non('Pas de correction',`Tu es à ${g.v}. Ton ordonnance corrige à partir de ${o.paliers[0][0]}.`)}
+    if(e.cetones){al.unshift('Bois beaucoup, contrôle glycémie et cétones toutes les 3 h. Pas d\'amélioration, vomissements ou moindre doute : urgences ou 15.');if(neuf)return{...non('Contrôle au doigt d\'abord',`Le capteur affiche ${g.v}, mais il est trop récent pour calculer une dose. Note une glycémie au doigt : la correction et le supplément pour les cétones s'afficheront. Si tu ne peux pas, appelle ton équipe ou le 15.`),doigt:true};if(!cor)return{...non('Appelle un médecin',`Des cétones au-dessus de 1 avec une glycémie sous ${o.paliers[0][0]} ne sont pas prévues par ton ordonnance. Appelle ton équipe ou le 15.`,1),medecin:true};return finir(cor+o.cetones,[[`Correction à ${g.v}`,cor],['Cétones au-dessus de 1',o.cetones]])}
+    if(neuf)return{...non('Capteur trop récent pour corriger',`Il affiche ${g.v}, mais il est posé depuis moins de 12 h et peut se tromper nettement. Note une glycémie au doigt pour calculer la correction.`),doigt:true};return cor?finir(cor,[[`Correction à ${g.v}`,cor]]):non('Pas de correction',`Tu es à ${g.v}. Ton ordonnance corrige à partir de ${o.paliers[0][0]}.`)}
   if(e.taille!=='habituel'){const c=!rap.length&&cor;return{...non(e.taille==='sans'?'Dose fixe à ne pas faire telle quelle':'Dose fixe trop forte pour ce repas ?',`Tes ${o[e.moment]} UI du ${e.moment} sont prévues pour un repas habituel. ${e.taille==='sans'?'Sans glucides, elles pourraient provoquer une grosse hypo.':'Pour un repas léger, ton ordonnance ne donne pas de dose : demande à ton diabétologue comment l\'adapter.'}${c?` À ${g.v}, la correction seule serait de ${c} UI.`:''}`)}}
   const base=o[e.moment];if(act>=base/2)return non('Déjà injecté ?',`${txtRap}. Refaire la dose du repas s'y ajouterait. Vérifie ton journal.`);
   L1.push([`Repas du ${e.moment}`,base]);if(rap.length){al.unshift(`${txtRap} : elle agit encore.`);if(cor)al.unshift(`Correction de ${cor} UI non ajoutée, car ta dernière rapide date de moins de 3 h.`)}else if(cor)L1.push([`Correction à ${g.v}`,cor]);
@@ -127,5 +131,5 @@ function oublis(pts,ev,now=Date.now()){const e=ev.map(x=>({...x,t:Date.parse(x.t
   for(const m of montees(pts.filter(p=>now-p.t<24*3600000)))if(h(m.t)>=6&&h(m.t)<23.5&&m.v>=75&&now-m.t>=60*MIN&&!vu(['repas'],m.t,150,45)&&!vu(['sucre'],m.t,60,45)&&!e.some(x=>x.type==='note'&&x.libelle==='Montée sans repas'&&Math.abs(x.t-m.t)<75*MIN))o.push({genre:'montee',...m});
   for(const x of e)if(x.type==='rapide'&&now-x.t>=75*MIN&&now-x.t<24*3600000&&!vu(['repas'],x.t,90,75)&&!e.some(y=>y.type==='note'&&y.libelle==='Correction'&&Math.abs(y.t-x.t)<5*MIN))o.push({genre:'dose',t:x.t,unites:+x.unites});
   const doses=[...o.filter(x=>x.genre==='dose'),...e.filter(x=>x.type==='note'&&x.libelle==='Correction')];return o.filter(x=>x.genre==='dose'||!doses.some(d=>Math.abs(d.t-x.t)<120*MIN)).sort((a,b)=>b.t-a.t)}
-g.L={montees,oublis,compterAliments,debutCapteur,chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
+g.L={montees,oublis,compterAliments,debutCapteur,capteurNeuf,chute,resucrage,bolus,correction,finOrdonnance,momentDe,zone,situation,MIN,FLECHES,projeter,lisser,stats,parHeure,reponses,comprendre,lireCSV,mediane};
 })(typeof window==='undefined'?globalThis:window);
