@@ -460,17 +460,19 @@ addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(user&&t){hi
   const ecrit=()=>/^(TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||document.activeElement?.matches?.('input:not([type=checkbox]):not([type=file])'),
   voile=()=>document.body.classList.toggle('defile',scrollY>10);
   addEventListener('scroll',voile,{passive:true});if(!v)return;
-  // Deux formes du meme bug : la vue reste decalee, ou l'ecran est cru plus petit de la hauteur du clavier.
-  const ecart=()=>{if(v.scale>1.02)return 0;const entier=pose&&innerWidth<screen.height?Math.max(plein,screen.height):plein,haut=entier-innerHeight,reste=innerHeight-v.height;return v.offsetTop>40?v.offsetTop:haut>120?haut:reste>120?reste:0},
+  // Trois formes du meme bug. Vue decalee ou ecran cru plus petit : on descend ce qui est fixe.
+  // Hauteur visible restee petite sans decalage (reste) : la barre est deja a sa place, et iOS coupe tout ce qu'on pousserait plus bas. On ne deplace rien, on borne la hauteur des feuilles.
+  const ecart=()=>{if(v.scale>1.02)return 0;const entier=pose&&innerWidth<screen.height?Math.max(plein,screen.height):plein,haut=entier-innerHeight;return v.offsetTop>40?v.offsetTop:haut>120?haut:0},
+  reste=()=>v.scale>1.02||ecrit()||ecart()?0:innerHeight-v.height>120?Math.round(v.height):0,
   // Rien ne bouge sans un decalage constate deux fois a 500 ms d'intervalle, clavier ferme : un faux signal ferait disparaitre la barre.
   coince=()=>ecrit()?0:Math.round(ecart()),
-  mettre=d=>R.style.setProperty('--dec',d+'px'),
+  mettre=d=>{R.style.setProperty('--dec',d+'px');const r=d?0:reste();r?R.style.setProperty('--vue',r+'px'):R.style.removeProperty('--vue')},
   caler=()=>{plein=Math.max(plein,innerHeight);clearTimeout(attend);const d=coince();if(!d)return mettre(0);attend=setTimeout(()=>{const e=coince();mettre(Math.abs(e-d)<=6?e:0)},500)},
-  aplat=()=>{if(coince()&&!attente&&!vx){const y=scrollY;app.style.display='none';void app.offsetHeight;app.style.display='';scrollTo(0,y)}caler()},
+  aplat=()=>{if((coince()||reste())&&!attente&&!vx){const y=scrollY;app.style.display='none';void app.offsetHeight;app.style.display='';scrollTo(0,y)}caler()},
   // Mesures d'ecran seules, pour regler ce bug a distance : aucune donnee de sante.
-  mesurer=()=>{if(!user||!pose||ecrit())return;const m={v:window.VERSION||'',ih:innerHeight,sh:screen.height,vh:Math.round(v.height),ot:Math.round(v.offsetTop),pt:Math.round(v.pageTop),sy:Math.round(scrollY),ch:R.clientHeight,nav:Math.round(nav.getBoundingClientRect().bottom),dec:R.style.getPropertyValue('--dec')},s=JSON.stringify({...m,pt:0,sy:0});if(s===dernier)return;dernier=s;sb.from('mesures').insert({user_id:user.id,m}).then(()=>{},()=>{})};
+  mesurer=()=>{if(!user||!pose||ecrit())return;const m={v:window.VERSION||'',ih:innerHeight,sh:screen.height,vh:Math.round(v.height),ot:Math.round(v.offsetTop),pt:Math.round(v.pageTop),sy:Math.round(scrollY),ch:R.clientHeight,nav:Math.round(nav.getBoundingClientRect().bottom),dec:R.style.getPropertyValue('--dec'),...(dlg.open?{fh:Math.round(dlg.getBoundingClientRect().top),fb:Math.round(dlg.getBoundingClientRect().bottom)}:{})},s=JSON.stringify({...m,pt:0,sy:0});if(s===dernier)return;dernier=s;sb.from('mesures').insert({user_id:user.id,m}).then(()=>{},()=>{})};
   v.addEventListener('resize',caler);v.addEventListener('scroll',caler);addEventListener('resize',caler);addEventListener('scroll',caler,{passive:true});
-  addEventListener('focusin',caler);addEventListener('focusout',()=>{t.forEach(clearTimeout);t=[setTimeout(aplat,150),setTimeout(caler,400),setTimeout(aplat,800),setTimeout(mesurer,1500)]});
+  addEventListener('focusin',()=>{caler();if(dlg.open&&reste())setTimeout(mesurer,900)});addEventListener('focusout',()=>{t.forEach(clearTimeout);t=[setTimeout(aplat,150),setTimeout(caler,400),setTimeout(aplat,800),setTimeout(mesurer,1500)]});
   addEventListener('orientationchange',()=>{plein=0;setTimeout(caler,400)});document.addEventListener('visibilitychange',()=>{if(!document.hidden){setTimeout(aplat,300);setTimeout(mesurer,1500)}});setTimeout(mesurer,4000)})();
 // Nouvelle version en ligne : on recharge tout seul, jamais pendant une saisie.
 (()=>{const m=document.querySelector('meta[name=version]')?.content;if(!m||m==='local')return;window.VERSION=m;let vu=0;
